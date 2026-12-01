@@ -12,7 +12,6 @@ class TestJobRepository:
     def setup_method(self):
         self.repository = JobRepository()
 
-
     @pytest.mark.asyncio
     async def test_create_and_get_job(self):
         job = Job(

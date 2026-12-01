@@ -1,0 +1,46 @@
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from job_distribution.models.enums import JobStatus
+from job_distribution.models.job import Job
+from job_distribution.repositories.job_repository import JobRepository
+
+repository = JobRepository()
+
+async def create_job(
+    session: AsyncSession,
+    job: Job,
+) -> Job:
+    async with session.begin():
+        return await repository.create(session, job)
+
+
+async def get_job(
+    session: AsyncSession,
+    job_id: UUID,
+) -> Job | None:
+    return await repository.get_by_id(session, job_id)
+
+
+async def get_pending_jobs(
+    session: AsyncSession,
+) -> list[Job]:
+    return await repository.get_pending_jobs(session)
+
+
+async def update_job_status(
+    session: AsyncSession,
+    job_id: UUID,
+    status: JobStatus,
+) -> Job | None:
+    async with session.begin():
+        return await repository.update_status(session, job_id, status)
+
+
+async def delete_job(
+    session: AsyncSession,
+    job_id: UUID,
+) -> bool:
+    async with session.begin():
+        return await repository.delete(session, job_id)
