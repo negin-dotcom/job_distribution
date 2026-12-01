@@ -1,3 +1,5 @@
+[![CI](https://github.com/negin-dotcom/job_distribution/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/negin-dotcom/job_distribution/actions/workflows/ci.yml)
+
 # Environmental Configuration 
 ## For security reasons, `.env_example` is provided instead of `.env`.
 
