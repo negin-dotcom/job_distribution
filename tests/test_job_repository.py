@@ -44,3 +44,89 @@ class TestJobRepository:
             )
 
         assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_pending_jobs(self):
+        job_1 = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        job_2 = Job(
+            name="Test monthly report 2",
+            job_type="generate_report_2",
+            creator="admin",
+            payload={"month": 12, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        jobs = [job_1, job_2]
+        job_names = {job.name for job in jobs}
+
+        async with db() as session, session.begin():
+            for job in jobs:
+                await self.repository.create(session, job)
+
+        async with db() as session:
+            result = await self.repository.get_pending_jobs(session)
+
+        assert result is not None
+        assert len(result) == 2
+
+        result_names = {job.name for job in result}
+        assert result_names == job_names
+
+        assert all(job.status == JobStatus.PENDING for job in result)
+
+    @pytest.mark.asyncio
+    async def test_update_job_status(self):
+        # Create a job with a pending status.
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id) 
+
+        assert result is not None
+        assert result.id == job.id
+        assert result.status == JobStatus.PENDING
+
+        # Update the returned job's status.
+        async with db() as session, session.begin():
+            await self.repository.update_status(
+                session, 
+                job.id,
+                JobStatus.COMPLETED
+            )
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id) 
+
+        assert result is not None
+        assert result.id == job.id
+        assert result.status == JobStatus.COMPLETED
+
+    @pytest.mark.asyncio
+    async def test_update_nonexistent_job_status(self):
+        async with db() as session, session.begin():
+            result = await self.repository.update_status(
+                session,
+                uuid.uuid4(),
+                JobStatus.COMPLETED
+            )
+
+        assert result is None

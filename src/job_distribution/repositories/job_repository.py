@@ -1,8 +1,10 @@
 
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from job_distribution.models.enums import JobStatus
 from job_distribution.models.job import Job
 
 
@@ -12,7 +14,7 @@ class JobRepository:
     async def create(
         self,
         session: AsyncSession,
-        job: Job
+        job: Job,
     ) -> Job:
         session.add(job)
         await session.flush()
@@ -27,3 +29,65 @@ class JobRepository:
         result = await session.get(Job, job_id)
 
         return result
+
+    async def get_pending_jobs(
+        self,
+        session: AsyncSession,
+        limit: int = 100,
+    ) -> list[Job]:
+        query = (
+            select(Job)
+            .where(Job.status == JobStatus.PENDING)
+            .order_by(Job.created_at.asc())
+            .limit(limit)
+        )
+        result = await session.execute(query)
+
+        return list(result.scalars().all())
+
+    async def update_status(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+        status: JobStatus,
+    ) -> Job | None:
+        job = await session.get(Job, job_id)
+
+        if job is None:
+            return None
+
+        job.status = status
+        await session.flush()
+
+        return job
+
+    async def increment_retry(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+    ) -> Job | None:
+        # NOTE: Redis is not the source of the truth.
+        job = await session.get(Job, job_id)
+
+        if job is None:
+            return None 
+
+        job.retry_count += 1
+        await session.flush()
+
+        return job
+
+    async def delete(
+        self, 
+        session: AsyncSession,
+        job_id: UUID,
+    ) -> bool:
+        job = await session.get(Job, job_id)
+
+        if job is None:
+            return False
+
+        await session.delete(job)
+        await session.flush()
+
+        return True
