@@ -43,6 +43,11 @@ jobs:
 
       - name: Lint (ruff)
         run: uv run ruff check .
+      
+      - name: Run Migrations
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:${{ secrets.DB_PASSWORD }}@localhost:5432/job_distribution_test
+        run: uv run alembic upgrade head
 
       - name: Run Tests
         env:
