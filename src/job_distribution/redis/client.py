@@ -1,9 +1,10 @@
-
 from redis.asyncio import Redis
 
+from job_distribution.core.config import settings
+
 redis_client = Redis(
-    host="localhost",
-    port=6379,
-    db=0,
+    host=settings.redis_host,
+    port=settings.redis_port,
+    db=settings.redis_db,
     decode_responses=True
 )

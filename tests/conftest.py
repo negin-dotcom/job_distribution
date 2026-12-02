@@ -2,6 +2,7 @@ import pytest_asyncio
 from redis.asyncio import Redis
 from sqlalchemy import delete
 
+from job_distribution.core.config import settings
 from job_distribution.database.session import db
 from job_distribution.models.job import Job
 
@@ -24,8 +25,8 @@ async def clean_jobs():
 @pytest_asyncio.fixture 
 async def redis_client():
     client = Redis(
-        host="localhost",
-        port=6379,
+        host=settings.redis_host,
+        port=settings.redis_port,
         db=1,
         decode_responses=True
     )
