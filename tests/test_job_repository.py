@@ -129,3 +129,35 @@ class TestJobRepository:
             )
 
         assert result is None
+
+    @pytest.mark.asyncio 
+    async def test_delete_job(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id)
+
+        assert result is not None 
+        assert result.id == job.id
+
+        async with db() as session, session.begin():
+            result = await self.repository.delete(session, job.id)
+
+        assert result == True
+
+    @pytest.mark.asyncio
+    async def test_delete_nonexistent_job(self):
+        async with db() as session, session.begin():
+            result = await self.repository.delete(session, uuid.uuid4())
+
+        assert result == False 
