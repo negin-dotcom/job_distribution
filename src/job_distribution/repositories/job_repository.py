@@ -1,7 +1,6 @@
-
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from job_distribution.models.enums import JobStatus
@@ -91,3 +90,35 @@ class JobRepository:
         await session.flush()
 
         return True
+
+    async def get_unpublished_jobs(
+        self,
+        session: AsyncSession,
+        limit: int = 100,
+    ) -> list[Job]:
+        query = (
+            select(Job)
+            .where(
+                Job.status == JobStatus.PENDING,
+                Job.published_at.is_(None),
+            )
+            .order_by(Job.created_at.asc())
+            .limit(limit)
+        )
+
+        result = await session.execute(query)
+
+        return list(result.scalars().all())
+
+    async def mark_as_published(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+    ) -> None:
+        query = (
+            update(Job)
+            .where(Job.id == job_id)
+            .values(published_at=func.now())
+        )
+
+        await session.execute(query)

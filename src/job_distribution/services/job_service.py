@@ -44,3 +44,11 @@ async def delete_job(
 ) -> bool:
     async with session.begin():
         return await repository.delete(session, job_id)
+
+
+async def mark_as_published(
+    session: AsyncSession,
+    job_id: UUID,
+) -> None:
+    async with session.begin():
+        await repository.mark_as_published(session, job_id)
