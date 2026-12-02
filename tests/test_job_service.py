@@ -10,6 +10,7 @@ from job_distribution.services.job_service import (
     delete_job,
     get_job,
     get_pending_jobs,
+    mark_as_published,
     update_job_status,
 )
 
@@ -150,3 +151,34 @@ class TestJobService:
             result = await delete_job(session, uuid.uuid4())
 
         assert result == False
+
+    @pytest.mark.asyncio
+    async def test_mark_job_as_published_service(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        async with db() as session:
+            result = await get_job(session, job.id)
+
+        assert result is not None
+        assert result.id == job.id
+        assert result.published_at is None
+
+        async with db() as session:
+            await mark_as_published(session, job.id)
+
+        async with db() as session:
+            result = await get_job(session, job.id)
+
+        assert result is not None 
+        assert result.id == job.id 
+        assert result.published_at is not None

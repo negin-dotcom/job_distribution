@@ -161,3 +161,34 @@ class TestJobRepository:
             result = await self.repository.delete(session, uuid.uuid4())
 
         assert result == False 
+
+    @pytest.mark.asyncio
+    async def test_mark_as_published_job(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id)
+
+        assert result is not None
+        assert result.id == job.id
+        assert result.published_at is None
+
+        async with db() as session, session.begin():
+            await self.repository.mark_as_published(session, job.id)
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id)
+
+        assert result is not None 
+        assert result.id == job.id 
+        assert result.published_at is not None
