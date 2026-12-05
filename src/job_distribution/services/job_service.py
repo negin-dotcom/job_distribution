@@ -29,6 +29,12 @@ async def get_pending_jobs(
     return await repository.get_pending_jobs(session)
 
 
+async def get_unpublished_jobs(
+    session: AsyncSession,
+) -> list[Job]:
+    return await repository.get_unpublished_jobs(session)
+
+
 async def update_job_status(
     session: AsyncSession,
     job_id: UUID,
