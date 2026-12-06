@@ -5,6 +5,7 @@ from sqlalchemy import delete
 from job_distribution.core.config import settings
 from job_distribution.database.session import db
 from job_distribution.models.job import Job
+from job_distribution.redis.publisher import RedisPublisher
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -34,3 +35,8 @@ async def redis_client():
     yield client 
 
     await client.aclose()   # Closes the client and its connection pool.
+
+
+@pytest_asyncio.fixture
+async def redis_publisher(redis_client):
+    return RedisPublisher(redis_client=redis_client)
