@@ -9,7 +9,7 @@ from job_distribution.services.job_service import (
 
 redis_publisher = RedisPublisher(redis_client=redis_client)
 
-async def publish_pending_jobs(
+async def publish_unpublished_jobs(
     session: AsyncSession
 ) -> None:
     unpublished_jobs = await get_unpublished_jobs(session)
