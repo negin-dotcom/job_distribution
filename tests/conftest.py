@@ -5,6 +5,7 @@ from sqlalchemy import delete
 from job_distribution.core.config import settings
 from job_distribution.database.session import db
 from job_distribution.models.job import Job
+from job_distribution.redis.consumer import RedisConsumer
 from job_distribution.redis.publisher import RedisPublisher
 
 
@@ -40,3 +41,15 @@ async def redis_client():
 @pytest_asyncio.fixture
 async def redis_publisher(redis_client):
     return RedisPublisher(redis_client=redis_client)
+
+
+@pytest_asyncio.fixture 
+async def redis_consumer(redis_client):
+    consumer = RedisConsumer(
+        redis_client=redis_client,
+        consumer_name="test-worker",
+    )
+
+    yield consumer
+
+    await redis_client.delete("jobs")
