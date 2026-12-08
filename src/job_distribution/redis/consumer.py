@@ -33,3 +33,10 @@ class RedisConsumer:
         )
 
         return result
+
+    async def acknowledge(self, message_id: str) -> int:
+        return await self.redis.xack(
+            "jobs",
+            "job_workers",
+            message_id,
+        )
