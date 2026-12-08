@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from job_distribution.models.job import Job
 from job_distribution.redis.consumer import RedisConsumer
+from job_distribution.services.job_executor import execute_job
 from job_distribution.services.job_service import get_job
 
 
@@ -41,3 +42,28 @@ async def consume_job(
         return None 
 
     return job
+
+
+async def process_consumed_jobs(
+    redis_consumer: RedisConsumer,
+    session: AsyncSession,
+) -> list[str]:
+    # Fetch Redis
+    messages = await consume_jobs(redis_consumer)
+
+    execution_results = []
+
+    for message_id, job_id in messages:
+        job = await consume_job(session, UUID(job_id))   # Fetch PostgreSQL
+
+        if job is None:
+            continue 
+
+        result = await execute_job(job)   # Execute job
+
+        # Acknowledge executed job
+        await redis_consumer.acknowledge(message_id)
+        
+        execution_results.append(result)
+
+    return execution_results
