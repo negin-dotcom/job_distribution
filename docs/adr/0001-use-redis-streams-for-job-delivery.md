@@ -25,7 +25,7 @@ The architecture preserves the separation of concerns:
 Each Redis message has a job id.
 Messages are acknowledged after successful execution using `XACK`.
 
-## Consquences
+## Consequences
 ### Adcvantages
 - Supports multiple consumer groups through consumer groups.
 - Provides message acknowledgement.
