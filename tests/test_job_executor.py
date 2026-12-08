@@ -40,7 +40,7 @@ class TestJobExecutor:
 
     # Integration test for both job creation and job execution
     @pytest.mark.asyncio
-    async def test_integration_test_for_job_creation_and_execution(self):
+    async def test_create_retrieve_and_execute_job(self):
         job = Job(
             name="Test monthly report",
             job_type="generate_report",
@@ -59,6 +59,6 @@ class TestJobExecutor:
         assert result is not None
         assert result.id == job.id
 
-        result = await execute_job(job)
+        result = await execute_job(result)
 
         assert result == "Monthly report for 12/2026"
