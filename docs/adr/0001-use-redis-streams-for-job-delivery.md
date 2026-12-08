@@ -26,7 +26,7 @@ Each Redis message has a job id.
 Messages are acknowledged after successful execution using `XACK`.
 
 ## Consequences
-### Adcvantages
+### Advantages
 - Supports multiple consumer groups through consumer groups.
 - Provides message acknowledgement.
 - Separates persistent storage from message delivery.
