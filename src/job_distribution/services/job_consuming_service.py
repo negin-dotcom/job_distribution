@@ -1,6 +1,10 @@
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from job_distribution.models.job import Job
 from job_distribution.redis.consumer import RedisConsumer
+from job_distribution.services.job_service import get_job
 
 
 async def consume_jobs(
@@ -25,3 +29,15 @@ async def consume_jobs(
             consumed_jobs.append((message_id, job_id))
 
     return consumed_jobs
+
+
+async def consume_job(
+    session: AsyncSession,
+    job_id: UUID
+) -> Job | None:
+    job = await get_job(session, job_id)
+
+    if job is None:
+        return None 
+
+    return job
