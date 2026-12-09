@@ -1,13 +1,16 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from job_distribution.database.base import Base
 from job_distribution.models.enums import JobPriority, JobStatus
+
+if TYPE_CHECKING:
+    from job_distribution.models.job_execution import JobExecution
 
 
 class Job(Base):
@@ -80,4 +83,8 @@ class Job(Base):
         DateTime(timezone=True),
         nullable=True,
         default=None,
+    )
+
+    executions: Mapped[list["JobExecution"]] = relationship(
+        back_populates="job"
     )
