@@ -26,9 +26,20 @@ async def update_job_execution_status(
     status: JobExecutionStatus,
 ) -> JobExecution | None:
     async with session.begin():
-        return await repository.update_status(
+        job_execution = await repository.update_status(
             session, job_execution_id, status 
         ) 
+
+        if job_execution is None:
+            return None 
+
+        if status in {
+            JobExecutionStatus.COMPLETED,
+            JobExecutionStatus.FAILED,
+        }:
+            job_execution.finished_at = datetime.now(UTC)
+
+        return job_execution
 
 
 async def get_job_executions(

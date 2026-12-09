@@ -52,12 +52,43 @@ class TestJobExecutionService:
         async with db() as session:
             await create_job(session, job)
             job_execution = await start_job_execution(session, job)
-            updated_job_execution_status = await update_job_execution_status(
+            started_at = job_execution.started_at
+            updated_execution = await update_job_execution_status(
                 session, job_execution.id, JobExecutionStatus.COMPLETED
             )
 
+        assert updated_execution is not None
+        assert updated_execution.job_id == job.id 
+        assert updated_execution.attempt_number == 1
+        assert updated_execution.status == JobExecutionStatus.COMPLETED
+        assert updated_execution.finished_at is not None
+        assert updated_execution.finished_at.tzinfo is not None
+        assert updated_execution.started_at == started_at
 
-        assert updated_job_execution_status is not None
-        assert updated_job_execution_status.job_id == job.id 
-        assert updated_job_execution_status.attempt_number == 1
-        assert updated_job_execution_status.status == JobExecutionStatus.COMPLETED
+    @pytest.mark.asyncio
+    async def test_update_job_execution_status_failed(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+            job_execution = await start_job_execution(session, job)
+            started_at = job_execution.started_at
+            updated_execution = await update_job_execution_status(
+                session, job_execution.id, JobExecutionStatus.FAILED
+            )
+
+        assert updated_execution is not None
+        assert updated_execution.job_id == job.id 
+        assert updated_execution.attempt_number == 1
+        assert updated_execution.status == JobExecutionStatus.FAILED
+        assert updated_execution.finished_at is not None
+        assert updated_execution.finished_at.tzinfo is not None
+        assert updated_execution.started_at == started_at
+        
