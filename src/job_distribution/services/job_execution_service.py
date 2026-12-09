@@ -1,0 +1,52 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from job_distribution.models.enums import JobExecutionStatus
+from job_distribution.models.job import Job
+from job_distribution.models.job_execution import JobExecution
+from job_distribution.repositories.job_execution_repository import (
+    JobExecutionRepository,
+)
+
+repository = JobExecutionRepository()
+
+async def create_job_execution(
+    session: AsyncSession,
+    job_execution: JobExecution,
+) -> JobExecution:
+    async with session.begin():
+        return await repository.create(session, job_execution) 
+
+
+async def update_job_execution_status(
+    session: AsyncSession,
+    job_execution_id: UUID,
+    status: JobExecutionStatus,
+) -> JobExecution | None:
+    async with session.begin():
+        return await repository.update_status(
+            session, job_execution_id, status 
+        ) 
+
+
+async def get_job_executions(
+    session: AsyncSession,
+    job_id: UUID,
+) -> list[JobExecution]:
+    return await repository.get_by_job_id(session, job_id)
+
+
+async def start_job_execution(
+    session: AsyncSession,
+    job: Job,
+) -> JobExecution:
+    job_execution = JobExecution(
+        job_id=job.id,
+        status=JobExecutionStatus.PROCESSING,
+        started_at=datetime.now(UTC),
+        attempt_number=job.retry_count + 1,
+    )
+
+    return await create_job_execution(session, job_execution)

@@ -8,7 +8,7 @@ from job_distribution.models.job import Job
 
 
 class JobRepository:
-    """This class is responsible for database actions."""
+    """This class is responsible for database job actions."""
     
     async def create(
         self,
