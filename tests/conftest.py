@@ -5,22 +5,26 @@ from sqlalchemy import delete
 from job_distribution.core.config import settings
 from job_distribution.database.session import db
 from job_distribution.models.job import Job
+from job_distribution.models.job_execution import JobExecution
 from job_distribution.redis.consumer import RedisConsumer
 from job_distribution.redis.publisher import RedisPublisher
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def clean_jobs():
-    """First remove all jobs from the database,
+    """First remove all job executions from the database,
        then let the user does its tests,
-       finally, remove all jobs from the database.
+       finally, remove all job executions from the database.
+       Do the same for jobs.
     """
     async with db() as session, session.begin():
+        await session.execute(delete(JobExecution))
         await session.execute(delete(Job))
 
     yield 
 
     async with db() as session, session.begin():
+        await session.execute(delete(JobExecution))
         await session.execute(delete(Job))
 
 
