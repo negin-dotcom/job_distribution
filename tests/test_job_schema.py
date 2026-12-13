@@ -1,18 +1,18 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
 from job_distribution.models.enums import JobPriority, JobStatus
 from job_distribution.models.job import Job
-from job_distribution.schemas.job import JobRead 
+from job_distribution.schemas.job import JobRead
 
 
 class TestJobRead:
 
     @pytest.mark.asyncio 
     async def test_job_read_from_attributes(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         job = Job(
             id = uuid4(),
@@ -45,7 +45,7 @@ class TestJobRead:
 
     @pytest.mark.asyncio
     async def test_job_read_json_serialization(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         
         job = Job(
             id = uuid4(),
