@@ -1,0 +1,47 @@
+# ADR-0003: Introduce Redis Cache for Job Retrieval
+
+- Status: Accepted 
+- Date: 2026-12-14
+
+## Context 
+Currently, retrieving a job requires querying PostgreSQL.
+
+As the number of clients increases, repeatedly querying the database for the 
+same job can introduce unnecessary database load and increase response latency.
+
+We need a caching mechanism that:
+- Reduces unnecessary database queries.
+- Keeps PostgreSQL as the primary source of truth.
+- Keeps caching responsibilities separate from Redis publishing and consuming operations.
+
+## Decision
+We decided to use `Cache-Aside` Redis strategy.
+
+The workflow is like the following:
+1. Check Redis for requested job.
+2. If the job exists in Redis (cache hit), deserialize and return it.
+3. If the job does not exist in Redis (cache miss), query PostgreSQL.
+4. If the job exists in PostgreSQL:
+    - Convert the SQLAlchemy object into a JobRead schema.
+    - Store the serialized representation in Redis.
+    - Return the job.
+5. If the job does not exist in PostgreSQL, return None.
+
+A Redis cache miss does `not` mean that a job has not been created.
+
+## Cache Structure
+`job:{job_id}`
+
+The TTL (cache expiration time) is `300 seconds (5 minutes)`.
+
+
+## Advantages
+- Reduces database load for frequently accessed jobs.
+- Lower retrieval latency on cache hits.
+- PostgreSQL remains the source of truth.
+
+
+## Disadvantages
+- Additional infrastructure dependency.
+- Additional serialization and deserialization overhead.
+- Cached data can become stale until expiration.
