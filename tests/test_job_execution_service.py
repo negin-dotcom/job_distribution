@@ -152,4 +152,3 @@ class TestJobExecutionService:
         assert updated_execution.finished_at is not None
         assert updated_execution.finished_at.tzinfo is not None
         assert updated_execution.started_at == started_at
-        
