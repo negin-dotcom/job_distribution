@@ -5,6 +5,7 @@ from job_distribution.models.enums import JobExecutionStatus, JobPriority, JobSt
 from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
 from job_distribution.services.job_execution_service import (
+    get_job_executions,
     start_job_execution,
     update_job_execution_status,
 )
@@ -20,15 +21,21 @@ class TestJobExecutionService:
             job_type="generate_report",
             creator="admin",
             payload={"month": 11, "year": 2026},
-            status=JobStatus.PENDING,
+            status=JobStatus.QUEUED,
             priority=JobPriority.LOW,
             retry_count=2
         )
 
         async with db() as session:
             await create_job(session, job)
-            job_execution = await start_job_execution(session, job)
+
+            job_execution = await start_job_execution(session, job.id)
+
+            assert job_execution is not None
+
             persisted_execution = await session.get(JobExecution, job_execution.id)
+
+            updated_job = await session.get(Job, job.id)
 
         assert job_execution.job_id == job.id 
         assert job_execution.status == JobExecutionStatus.PROCESSING
@@ -38,6 +45,50 @@ class TestJobExecutionService:
         assert job_execution.id is not None
         assert persisted_execution is not None
 
+        assert updated_job is not None
+        assert updated_job.status == JobStatus.RUNNING
+
+    @pytest.mark.asyncio
+    async def test_cannot_start_execution_for_pending_job(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+            job_execution = await start_job_execution(session, job.id)
+            persisted_job = await session.get(Job, job.id)
+
+        assert job_execution is None
+        assert persisted_job is not None 
+        assert persisted_job.status == JobStatus.PENDING
+
+    @pytest.mark.asyncio
+    async def test_cannot_claim_same_job_twice(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+            first_execution = await start_job_execution(session, job.id)
+            second_execution = await start_job_execution(session, job.id)
+            executions = await get_job_executions(session, job.id)
+
+        assert first_execution is not None 
+        assert second_execution is None
+        assert len(executions) == 1
+
     @pytest.mark.asyncio
     async def test_update_job_execution_status(self):
         job = Job(
@@ -45,16 +96,21 @@ class TestJobExecutionService:
             job_type="generate_report",
             creator="admin",
             payload={"month": 11, "year": 2026},
-            status=JobStatus.PENDING,
+            status=JobStatus.QUEUED,
             priority=JobPriority.LOW
         )
 
         async with db() as session:
             await create_job(session, job)
-            job_execution = await start_job_execution(session, job)
+
+            job_execution = await start_job_execution(session, job.id)
+            assert job_execution is not None
+
             started_at = job_execution.started_at
             updated_execution = await update_job_execution_status(
-                session, job_execution.id, JobExecutionStatus.COMPLETED
+                session, 
+                job_execution.id, 
+                JobExecutionStatus.COMPLETED,
             )
 
         assert updated_execution is not None
@@ -72,16 +128,21 @@ class TestJobExecutionService:
             job_type="generate_report",
             creator="admin",
             payload={"month": 11, "year": 2026},
-            status=JobStatus.PENDING,
+            status=JobStatus.QUEUED,
             priority=JobPriority.LOW
         )
 
         async with db() as session:
             await create_job(session, job)
-            job_execution = await start_job_execution(session, job)
+
+            job_execution = await start_job_execution(session, job.id)
+            assert job_execution is not None
+
             started_at = job_execution.started_at
             updated_execution = await update_job_execution_status(
-                session, job_execution.id, JobExecutionStatus.FAILED
+                session, 
+                job_execution.id, 
+                JobExecutionStatus.FAILED
             )
 
         assert updated_execution is not None
