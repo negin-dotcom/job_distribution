@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from job_distribution.database.session import db
 from job_distribution.models.enums import JobExecutionStatus, JobPriority, JobStatus
@@ -152,3 +153,39 @@ class TestJobExecutionService:
         assert updated_execution.finished_at is not None
         assert updated_execution.finished_at.tzinfo is not None
         assert updated_execution.started_at == started_at
+
+    @pytest.mark.asyncio
+    async def test_cannot_create_two_processing_executions_for_same_job(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            first_execution = JobExecution(
+                job_id=job.id,
+                status=JobExecutionStatus.PROCESSING,
+                attempt_number=1,
+            )
+
+            second_execution = JobExecution(
+                job_id=job.id,
+                status=JobExecutionStatus.PROCESSING,
+                attempt_number=2,
+            )
+
+            session.add(first_execution)
+            await session.flush()
+
+            session.add(second_execution)
+
+            with pytest.raises(IntegrityError):
+                await session.flush()
+
+            await session.rollback()
