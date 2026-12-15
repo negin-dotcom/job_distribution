@@ -122,3 +122,23 @@ class JobRepository:
         )
 
         await session.execute(query)
+
+
+    async def claim_for_execution(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+    ) -> Job | None:
+        query = (
+            update(Job)
+            .where(
+                Job.id == job_id,
+                Job.status == JobStatus.QUEUED,
+            )
+            .values(status=JobStatus.RUNNING)
+            .returning(Job)
+        )
+        
+        result = await session.execute(query)
+
+        return result.scalar_one_or_none()

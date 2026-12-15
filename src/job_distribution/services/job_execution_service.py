@@ -4,20 +4,14 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from job_distribution.models.enums import JobExecutionStatus
-from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
 from job_distribution.repositories.job_execution_repository import (
     JobExecutionRepository,
 )
+from job_distribution.repositories.job_repository import JobRepository
 
 repository = JobExecutionRepository()
-
-async def create_job_execution(
-    session: AsyncSession,
-    job_execution: JobExecution,
-) -> JobExecution:
-    async with session.begin():
-        return await repository.create(session, job_execution) 
+job_repository = JobRepository()
 
 
 async def update_job_execution_status(
@@ -51,13 +45,21 @@ async def get_job_executions(
 
 async def start_job_execution(
     session: AsyncSession,
-    job: Job,
-) -> JobExecution:
-    job_execution = JobExecution(
-        job_id=job.id,
-        status=JobExecutionStatus.PROCESSING,
-        started_at=datetime.now(UTC),
-        attempt_number=job.retry_count + 1,
-    )
+    job_id: UUID,
+) -> JobExecution | None:
+   async with session.begin():
+        job = await job_repository.claim_for_execution(
+            session, job_id
+        )
 
-    return await create_job_execution(session, job_execution)
+        if job is None:
+            return None 
+
+        job_execution = JobExecution(
+            job_id=job_id,
+            status=JobExecutionStatus.PROCESSING,
+            started_at=datetime.now(UTC),
+            attempt_number=job.retry_count + 1,
+        )
+
+        return await repository.create(session, job_execution)
