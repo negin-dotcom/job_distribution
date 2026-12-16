@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 
@@ -6,6 +8,7 @@ from job_distribution.models.enums import JobExecutionStatus, JobPriority, JobSt
 from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
 from job_distribution.services.job_execution_service import (
+    finish_job_execution,
     get_job_executions,
     start_job_execution,
     update_job_execution_status,
@@ -196,3 +199,137 @@ class TestJobExecutionService:
                 await session.flush()
 
             await session.rollback()
+
+    @pytest.mark.asyncio
+    async def test_finish_job_execution_success(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            result = await start_job_execution(session, job.id)
+            assert result is not None
+
+            job, execution = result 
+
+            await finish_job_execution(
+                session, 
+                job.id,
+                execution.id,
+                JobStatus.COMPLETED,
+                JobExecutionStatus.COMPLETED,
+            )
+
+            await session.refresh(job)
+            await session.refresh(execution)
+
+            assert job.status == JobStatus.COMPLETED
+            assert execution.status == JobExecutionStatus.COMPLETED
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_finish_job_execution_failed(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            result = await start_job_execution(session, job.id)
+            assert result is not None
+
+            job, execution = result 
+
+            await finish_job_execution(
+                session, 
+                job.id,
+                execution.id,
+                JobStatus.FAILED,
+                JobExecutionStatus.FAILED,
+            )
+
+            await session.refresh(job)
+            await session.refresh(execution)
+
+            assert job.status == JobStatus.FAILED
+            assert execution.status == JobExecutionStatus.FAILED
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_finish_job_execution_missing_job(self):
+        job = Job(
+            name="Test report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            result = await start_job_execution(session, job.id)
+            assert result is not None
+
+            _, execution = result
+
+            with pytest.raises(ValueError):
+                await finish_job_execution(
+                    session, 
+                    uuid4(),
+                    execution.id,
+                    JobStatus.FAILED,
+                    JobExecutionStatus.FAILED,
+                )
+
+            await session.refresh(execution)
+
+            assert execution.status == JobExecutionStatus.PROCESSING
+            assert execution.finished_at is None 
+
+    @pytest.mark.asyncio
+    async def test_finish_job_execution_missing_execution(self):
+        job = Job(
+            name="Test report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            result = await start_job_execution(session, job.id)
+            assert result is not None
+
+            job, _ = result
+
+            with pytest.raises(ValueError):
+                await finish_job_execution(
+                    session, 
+                    job.id,
+                    uuid4(),
+                    JobStatus.FAILED,
+                    JobExecutionStatus.FAILED,
+                )
+
+            await session.refresh(job)
+
+            assert job.status == JobStatus.RUNNING
+    

@@ -78,7 +78,7 @@ async def finish_job_execution(
 ) -> None:
     # To maintain only one session, services are not used.
     async with session.begin():
-        await job_repository.update_status(
+        job = await job_repository.update_status(
             session, job_id, status
         )
 
@@ -86,12 +86,17 @@ async def finish_job_execution(
             session, execution_id, execution_status
         )
 
-        if execution is not None and execution_status in {
+        if job is None or execution is None:
+            raise ValueError("Job or job execution not found")
+
+        if execution_status in {
                 JobExecutionStatus.COMPLETED,
                 JobExecutionStatus.FAILED,
             }:
                 execution.finished_at = datetime.now(UTC)
 
+        await session.flush()
+        
 
 async def run_job(
     session: AsyncSession,
