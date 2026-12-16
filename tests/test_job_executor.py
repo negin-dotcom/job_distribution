@@ -35,7 +35,7 @@ class TestJobExecutor:
             priority=JobPriority.LOW
         )
 
-        with pytest.raises(ValueError, match="Unsupported job type"):
+        with pytest.raises(ValueError, match="No handler registered"):
             await execute_job(job)
 
     # Integration test for both job creation and job execution

@@ -30,7 +30,7 @@ class TestJobExecutionService:
         async with db() as session:
             await create_job(session, job)
 
-            job_execution = await start_job_execution(session, job.id)
+            _, job_execution = await start_job_execution(session, job.id)
 
             assert job_execution is not None
 
@@ -62,12 +62,15 @@ class TestJobExecutionService:
 
         async with db() as session:
             await create_job(session, job)
-            job_execution = await start_job_execution(session, job.id)
-            persisted_job = await session.get(Job, job.id)
 
-        assert job_execution is None
+            result = await start_job_execution(session, job.id)
+            persisted_job = await session.get(Job, job.id)
+            executions = await get_job_executions(session, job.id)
+
+        assert result is None
         assert persisted_job is not None 
         assert persisted_job.status == JobStatus.PENDING
+        assert len(executions) == 0
 
     @pytest.mark.asyncio
     async def test_cannot_claim_same_job_twice(self):
@@ -82,12 +85,16 @@ class TestJobExecutionService:
 
         async with db() as session:
             await create_job(session, job)
-            first_execution = await start_job_execution(session, job.id)
-            second_execution = await start_job_execution(session, job.id)
+            first_result = await start_job_execution(session, job.id)
+            second_result = await start_job_execution(session, job.id)
             executions = await get_job_executions(session, job.id)
 
-        assert first_execution is not None 
-        assert second_execution is None
+        assert first_result is not None 
+        assert second_result is None
+
+        _, first_execution = first_result
+
+        assert first_execution is not None
         assert len(executions) == 1
 
     @pytest.mark.asyncio
@@ -104,7 +111,7 @@ class TestJobExecutionService:
         async with db() as session:
             await create_job(session, job)
 
-            job_execution = await start_job_execution(session, job.id)
+            _, job_execution = await start_job_execution(session, job.id)
             assert job_execution is not None
 
             started_at = job_execution.started_at
@@ -136,7 +143,7 @@ class TestJobExecutionService:
         async with db() as session:
             await create_job(session, job)
 
-            job_execution = await start_job_execution(session, job.id)
+            _, job_execution = await start_job_execution(session, job.id)
             assert job_execution is not None
 
             started_at = job_execution.started_at
