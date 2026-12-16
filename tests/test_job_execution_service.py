@@ -17,6 +17,10 @@ from job_distribution.services.job_execution_service import (
 from job_distribution.services.job_service import create_job
 
 
+async def failing_handler(job: Job) -> str:
+    raise RuntimeError("Handler failed")
+
+
 class TestJobExecutionService:
 
     @pytest.mark.asyncio
@@ -358,4 +362,39 @@ class TestJobExecutionService:
             assert result == "Monthly report for 11/2026"
             assert job.status == JobStatus.COMPLETED
             assert execution.status == JobExecutionStatus.COMPLETED
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_run_job_handler_failure(self, monkeypatch: pytest.MonkeyPatch):
+        async with db() as session:
+            job = Job(
+                name="Test Failure",
+                job_type="generate_report",
+                creator="test admin",
+                payload={},
+                status=JobStatus.QUEUED,
+            )
+
+            await create_job(session, job)
+            await session.commit()   # To end the session.
+
+            monkeypatch.setattr(
+                "job_distribution.services.job_executor.get_handler",
+                lambda job_type: failing_handler,
+            )
+
+            with pytest.raises(RuntimeError, match="Handler failed"):
+                await run_job(session, job.id)
+
+            await session.refresh(job)
+
+            assert job.status == JobStatus.FAILED
+
+            executions = await get_job_executions(session, job.id)
+
+            assert len(executions) == 1
+
+            execution = executions[0]
+
+            assert execution.status == JobExecutionStatus.FAILED
             assert execution.finished_at is not None
