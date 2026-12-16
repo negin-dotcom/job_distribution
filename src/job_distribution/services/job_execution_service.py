@@ -3,12 +3,14 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from job_distribution.models.enums import JobExecutionStatus
+from job_distribution.models.enums import JobExecutionStatus, JobStatus
+from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
 from job_distribution.repositories.job_execution_repository import (
     JobExecutionRepository,
 )
 from job_distribution.repositories.job_repository import JobRepository
+from job_distribution.services.job_executor import execute_job
 
 repository = JobExecutionRepository()
 job_repository = JobRepository()
@@ -46,7 +48,7 @@ async def get_job_executions(
 async def start_job_execution(
     session: AsyncSession,
     job_id: UUID,
-) -> JobExecution | None:
+) -> tuple[Job, JobExecution] | None:
    async with session.begin():
         job = await job_repository.claim_for_execution(
             session, job_id
@@ -62,4 +64,65 @@ async def start_job_execution(
             attempt_number=job.retry_count + 1,
         )
 
-        return await repository.create(session, job_execution)
+        execution = await repository.create(session, job_execution)
+
+        return job, execution
+
+
+async def finish_job_execution(
+    session: AsyncSession,
+    job_id: UUID,
+    execution_id: UUID,
+    status: JobStatus,
+    execution_status: JobExecutionStatus,
+) -> None:
+    # To maintain only one session, services are not used.
+    async with session.begin():
+        await job_repository.update_status(
+            session, job_id, status
+        )
+
+        execution = await repository.update_status(
+            session, execution_id, execution_status
+        )
+
+        if execution is not None and execution_status in {
+                JobExecutionStatus.COMPLETED,
+                JobExecutionStatus.FAILED,
+            }:
+                execution.finished_at = datetime.now(UTC)
+
+
+async def run_job(
+    session: AsyncSession,
+    job_id: UUID,
+) -> str | None:
+    result = await start_job_execution(session, job_id)
+
+    if result is None:
+        return None 
+
+    job, execution = result
+
+    try:
+        handler_result = await execute_job(job)
+    
+    except Exception:
+        await finish_job_execution(
+            session=session,
+            job_id=job.id,
+            execution_id=execution.id,
+            status=JobStatus.FAILED,
+            execution_status=JobExecutionStatus.FAILED,
+        )
+        raise
+
+    await finish_job_execution(
+        session=session,
+        job_id=job.id,
+        execution_id=execution.id,
+        status=JobStatus.FAILED,
+        execution_status=JobExecutionStatus.FAILED,
+    )
+
+    return handler_result
