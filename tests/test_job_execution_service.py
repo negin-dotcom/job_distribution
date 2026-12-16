@@ -398,3 +398,59 @@ class TestJobExecutionService:
 
             assert execution.status == JobExecutionStatus.FAILED
             assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_run_job_unknown_handler(self):
+        job_type = "unknown_job_type"
+        async with db() as session:
+            job = Job(
+                name="Unknown Handler Test",
+                job_type=job_type,
+                creator="test admin",
+                payload={},
+                status=JobStatus.QUEUED,
+            )
+
+            await create_job(session, job)
+            await session.commit()
+
+            with pytest.raises(
+                ValueError,
+                match=f"No handler registered for: {job_type}"
+            ):
+                await run_job(session, job.id)
+
+            await session.refresh(job)
+            assert job.status == JobStatus.FAILED
+
+            executions = await get_job_executions(session, job.id)
+            assert len(executions) == 1
+
+            execution = executions[0]
+
+            assert execution.status == JobExecutionStatus.FAILED
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_run_job_not_claimable(self):
+        async with db() as session:
+            job = Job(
+                name="Not Claimable Test",
+                job_type="generate_report",
+                creator="test admin",
+                payload={},
+                status=JobStatus.RUNNING,
+            )
+
+            await create_job(session, job)
+            await session.commit()
+
+            result = await run_job(session, job.id)
+            assert result is None 
+
+            await session.refresh(job)
+
+            assert job.status == JobStatus.RUNNING 
+
+            executions = await get_job_executions(session, job.id)
+            assert len(executions) == 0
