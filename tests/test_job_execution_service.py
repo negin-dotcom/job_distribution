@@ -10,6 +10,7 @@ from job_distribution.models.job_execution import JobExecution
 from job_distribution.services.job_execution_service import (
     finish_job_execution,
     get_job_executions,
+    run_job,
     start_job_execution,
     update_job_execution_status,
 )
@@ -332,4 +333,29 @@ class TestJobExecutionService:
             await session.refresh(job)
 
             assert job.status == JobStatus.RUNNING
-    
+
+    @pytest.mark.asyncio
+    async def test_run_job_success(self):
+        job = Job(
+            name="Test report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            result = await run_job(session, job.id)
+
+            await session.refresh(job)
+
+            executions = await get_job_executions(session, job.id)
+            execution = executions[0]
+
+            assert result == "Monthly report for 11/2026"
+            assert job.status == JobStatus.COMPLETED
+            assert execution.status == JobExecutionStatus.COMPLETED
+            assert execution.finished_at is not None
