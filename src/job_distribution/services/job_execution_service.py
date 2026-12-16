@@ -126,8 +126,8 @@ async def run_job(
         session=session,
         job_id=job.id,
         execution_id=execution.id,
-        status=JobStatus.FAILED,
-        execution_status=JobExecutionStatus.FAILED,
+        status=JobStatus.COMPLETED,
+        execution_status=JobExecutionStatus.COMPLETED,
     )
 
     return handler_result
