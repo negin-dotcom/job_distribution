@@ -7,6 +7,7 @@ from job_distribution.database.session import db
 from job_distribution.models.enums import JobExecutionStatus, JobPriority, JobStatus
 from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
+from job_distribution.services.exceptions import NonRetryableJobError
 from job_distribution.services.job_execution_service import (
     finish_job_execution,
     get_job_executions,
@@ -415,13 +416,13 @@ class TestJobExecutionService:
             await session.commit()
 
             with pytest.raises(
-                ValueError,
+                NonRetryableJobError,
                 match=f"No handler registered for: {job_type}"
             ):
                 await run_job(session, job.id)
 
             await session.refresh(job)
-            assert job.status == JobStatus.QUEUED
+            assert job.status == JobStatus.FAILED
 
             executions = await get_job_executions(session, job.id)
             assert len(executions) == 1

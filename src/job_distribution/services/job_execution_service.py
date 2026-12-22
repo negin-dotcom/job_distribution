@@ -10,6 +10,7 @@ from job_distribution.repositories.job_execution_repository import (
     JobExecutionRepository,
 )
 from job_distribution.repositories.job_repository import JobRepository
+from job_distribution.services.exceptions import NonRetryableJobError
 from job_distribution.services.job_executor import execute_job
 
 repository = JobExecutionRepository()
@@ -115,6 +116,16 @@ async def run_job(
 
     try:
         handler_result = await execute_job(job)
+
+    except NonRetryableJobError:
+        await finish_job_execution(
+            session=session,
+            job_id=job.id,
+            execution_id=execution.id,
+            status=JobStatus.FAILED,
+            execution_status=JobExecutionStatus.FAILED,
+        )
+        raise
     
     except Exception:
         if job.retry_count < job.max_retries:

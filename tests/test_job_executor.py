@@ -3,6 +3,7 @@ import pytest
 from job_distribution.database.session import db
 from job_distribution.models.enums import JobPriority, JobStatus
 from job_distribution.models.job import Job
+from job_distribution.services.exceptions import NonRetryableJobError
 from job_distribution.services.job_executor import execute_job
 from job_distribution.services.job_service import create_job, get_job
 
@@ -35,7 +36,7 @@ class TestJobExecutor:
             priority=JobPriority.LOW
         )
 
-        with pytest.raises(ValueError, match="No handler registered"):
+        with pytest.raises(NonRetryableJobError, match="No handler registered"):
             await execute_job(job)
 
     # Integration test for both job creation and job execution
