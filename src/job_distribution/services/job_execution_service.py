@@ -75,6 +75,7 @@ async def finish_job_execution(
     execution_id: UUID,
     status: JobStatus,
     execution_status: JobExecutionStatus,
+    increment_retry: bool = False,
 ) -> None:
     # To maintain only one session, services are not used.
     async with session.begin():
@@ -88,6 +89,9 @@ async def finish_job_execution(
 
         if job is None or execution is None:
             raise ValueError("Job or job execution not found")
+
+        if increment_retry:
+            job.retry_count += 1
 
         if execution_status in {
                 JobExecutionStatus.COMPLETED,
@@ -113,12 +117,20 @@ async def run_job(
         handler_result = await execute_job(job)
     
     except Exception:
+        if job.retry_count < job.max_retries:
+            job_status = JobStatus.QUEUED
+            increment_retry = True
+        else:
+            job_status = JobStatus.FAILED
+            increment_retry = False
+
         await finish_job_execution(
             session=session,
             job_id=job.id,
             execution_id=execution.id,
-            status=JobStatus.FAILED,
+            status=job_status,
             execution_status=JobExecutionStatus.FAILED,
+            increment_retry=increment_retry,
         )
         raise
 

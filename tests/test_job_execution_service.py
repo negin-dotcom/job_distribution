@@ -388,7 +388,7 @@ class TestJobExecutionService:
 
             await session.refresh(job)
 
-            assert job.status == JobStatus.FAILED
+            assert job.status == JobStatus.QUEUED
 
             executions = await get_job_executions(session, job.id)
 
@@ -421,7 +421,7 @@ class TestJobExecutionService:
                 await run_job(session, job.id)
 
             await session.refresh(job)
-            assert job.status == JobStatus.FAILED
+            assert job.status == JobStatus.QUEUED
 
             executions = await get_job_executions(session, job.id)
             assert len(executions) == 1
@@ -454,3 +454,91 @@ class TestJobExecutionService:
 
             executions = await get_job_executions(session, job.id)
             assert len(executions) == 0
+
+    @pytest.mark.asyncio
+    async def test_run_job_requeues_failed_job_when_retries_remaining(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED ,
+            priority=JobPriority.LOW,
+            retry_count=0,
+            max_retries=3,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            await session.commit()   # To end the session.
+            
+            monkeypatch.setattr(
+                "job_distribution.services.job_executor.get_handler",
+                lambda job_type: failing_handler,
+            )
+
+            with pytest.raises(RuntimeError, match="Handler failed"):
+                await run_job(session, job.id)
+
+            await session.refresh(job)
+            
+            assert job.status == JobStatus.QUEUED
+            assert job.retry_count == 1
+
+            executions = await get_job_executions(session, job.id)
+             
+            assert len(executions) == 1
+
+            execution = executions[0]
+
+            assert execution.status == JobExecutionStatus.FAILED
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_run_job_fails_when_retries_exhausted(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED ,
+            priority=JobPriority.LOW,
+            retry_count=3,
+            max_retries=3,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            await session.commit()   # To end the session.
+            
+            monkeypatch.setattr(
+                "job_distribution.services.job_executor.get_handler",
+                lambda job_type: failing_handler,
+            )
+
+            with pytest.raises(RuntimeError, match="Handler failed"):
+                await run_job(session, job.id)
+
+            await session.refresh(job)
+            
+            assert job.status == JobStatus.FAILED
+            assert job.retry_count == 3
+
+            executions = await get_job_executions(session, job.id)
+                         
+            assert len(executions) == 1
+
+            execution = executions[0]
+
+            assert execution.status == JobExecutionStatus.FAILED
+            # initialization, first retry, second retry, third retry
+            assert execution.attempt_number == 4   
+            assert execution.finished_at is not None 
