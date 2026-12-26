@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,3 +59,16 @@ async def mark_as_published(
 ) -> None:
     async with session.begin():
         await repository.mark_as_published(session, job_id)
+
+
+async def clear_retry_schedule(
+    session: AsyncSession,
+    job_id: UUID,
+    expected_retry_at: datetime,
+):
+    async with session.begin():
+        await repository.clear_retry_schedule(
+            session,
+            job_id,
+            expected_retry_at,
+        )

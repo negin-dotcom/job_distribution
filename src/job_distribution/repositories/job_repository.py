@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select, update
@@ -151,3 +152,21 @@ class JobRepository:
         result = await session.execute(query)
 
         return result.scalar_one_or_none()
+
+    async def clear_retry_schedule(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+        expected_retry_at: datetime,
+    ) -> None:
+        query = (
+            update(Job)
+            .where(
+                Job.id == job_id,
+                Job.status == JobStatus.QUEUED,
+                Job.next_retry_at == expected_retry_at,
+            )
+            .values(next_retry_at=None)
+        )
+
+        await session.execute(query)
