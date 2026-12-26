@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -370,6 +371,7 @@ class TestJobExecutionService:
 
             assert result == "Monthly report for 11/2026"
             assert job.status == JobStatus.COMPLETED
+            assert job.next_retry_at is None
             assert execution.status == JobExecutionStatus.COMPLETED
             assert execution.finished_at is not None
 
@@ -497,6 +499,8 @@ class TestJobExecutionService:
             
             assert job.status == JobStatus.QUEUED
             assert job.retry_count == 1
+            assert job.next_retry_at is not None
+            assert job.next_retry_at > datetime.now(UTC)
 
             executions = await get_job_executions(session, job.id)
              
@@ -540,6 +544,7 @@ class TestJobExecutionService:
             
             assert job.status == JobStatus.FAILED
             assert job.retry_count == 3
+            assert job.next_retry_at is None
 
             executions = await get_job_executions(session, job.id)
                          
@@ -585,6 +590,7 @@ class TestJobExecutionService:
 
             assert job.status == JobStatus.FAILED
             assert job.retry_count == 0
+            assert job.next_retry_at is None
 
             executions = await get_job_executions(session, job.id)
             
@@ -628,6 +634,8 @@ class TestJobExecutionService:
             
             assert job.status == JobStatus.QUEUED   
             assert job.retry_count == 1
+            assert job.next_retry_at is not None
+            assert job.next_retry_at > datetime.now(UTC)
 
             executions = await get_job_executions(session, job.id)
                         

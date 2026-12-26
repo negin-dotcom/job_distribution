@@ -88,3 +88,8 @@ class Job(Base):
     executions: Mapped[list["JobExecution"]] = relationship(
         back_populates="job"
     )
+
+    next_retry_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
