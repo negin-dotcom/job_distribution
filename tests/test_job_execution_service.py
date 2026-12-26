@@ -7,7 +7,7 @@ from job_distribution.database.session import db
 from job_distribution.models.enums import JobExecutionStatus, JobPriority, JobStatus
 from job_distribution.models.job import Job
 from job_distribution.models.job_execution import JobExecution
-from job_distribution.services.exceptions import NonRetryableJobError
+from job_distribution.services.exceptions import NonRetryableJobError, RetryableJobError
 from job_distribution.services.job_execution_service import (
     finish_job_execution,
     get_job_executions,
@@ -20,6 +20,14 @@ from job_distribution.services.job_service import create_job
 
 async def failing_handler(job: Job) -> str:
     raise RuntimeError("Handler failed")
+
+
+async def non_retryable_handler(job: Job) -> str:
+    raise NonRetryableJobError("Cannot retry this job")
+
+
+async def retryable_handler(job: Job) -> str:
+    raise RetryableJobError("Temporary failure")
 
 
 class TestJobExecutionService:
@@ -543,3 +551,89 @@ class TestJobExecutionService:
             # initialization, first retry, second retry, third retry
             assert execution.attempt_number == 4   
             assert execution.finished_at is not None 
+
+    @pytest.mark.asyncio
+    async def test_run_job_does_not_retry_non_retryable_error(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED ,
+            priority=JobPriority.LOW,
+            retry_count=0,
+            max_retries=3,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            await session.commit()
+
+            monkeypatch.setattr(
+                "job_distribution.services.job_executor.get_handler",
+                lambda job_type: non_retryable_handler,
+            )
+
+            with pytest.raises(NonRetryableJobError, match="Cannot retry this job"):
+                await run_job(session, job.id)
+            
+            await session.refresh(job)
+
+            assert job.status == JobStatus.FAILED
+            assert job.retry_count == 0
+
+            executions = await get_job_executions(session, job.id)
+            
+            assert len(executions) == 1
+
+            execution = executions[0]
+            assert execution.status == JobExecutionStatus.FAILED 
+            assert execution.attempt_number == 1
+            assert execution.finished_at is not None
+
+    @pytest.mark.asyncio
+    async def test_run_job_retries_when_retryable_error_occurs(
+        self, 
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED ,
+            priority=JobPriority.LOW,
+            retry_count=0,
+            max_retries=3,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+            await session.commit()
+
+            monkeypatch.setattr(
+                "job_distribution.services.job_executor.get_handler",
+                lambda job_type: retryable_handler,
+            )
+
+            with pytest.raises(RetryableJobError, match="Temporary failure"):
+                await run_job(session, job.id)
+
+            await session.refresh(job)
+            
+            assert job.status == JobStatus.QUEUED   
+            assert job.retry_count == 1
+
+            executions = await get_job_executions(session, job.id)
+                        
+            assert len(executions) == 1
+
+            execution = executions[0]
+            assert execution.status == JobExecutionStatus.FAILED 
+            assert execution.attempt_number == 1
+            assert execution.finished_at is not None
