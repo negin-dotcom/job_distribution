@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from job_distribution.models.enums import JobStatus
@@ -99,8 +99,17 @@ class JobRepository:
         query = (
             select(Job)
             .where(
-                Job.status == JobStatus.PENDING,
-                Job.published_at.is_(None),
+                or_(
+                    and_(
+                        Job.status == JobStatus.PENDING,
+                        Job.published_at.is_(None),
+                    ),
+                    and_(
+                        Job.status == JobStatus.QUEUED,
+                        Job.next_retry_at.is_not(None),
+                        Job.next_retry_at <= func.now(),
+                    ),
+                )
             )
             .order_by(Job.created_at.asc())
             .limit(limit)

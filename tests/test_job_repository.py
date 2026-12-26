@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -192,3 +193,102 @@ class TestJobRepository:
         assert result is not None 
         assert result.id == job.id 
         assert result.published_at is not None
+
+    @pytest.mark.asyncio
+    async def test_get_unpublished_jobs_returns_pending_unpublished_jobs(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            unpublished_jobs = await self.repository.get_unpublished_jobs(
+                session
+            )
+
+        assert any(
+            unpublished_job.id == job.id
+            for unpublished_job in unpublished_jobs
+        )
+
+    @pytest.mark.asyncio
+    async def test_get_unpublished_jobs_returns_due_retry_jobs(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+            next_retry_at=datetime.now(UTC) - timedelta(seconds=10),
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            unpublished_jobs = await self.repository.get_unpublished_jobs(
+                session
+            )
+
+        assert any(
+            unpublished_job.id == job.id
+            for unpublished_job in unpublished_jobs
+        )
+
+    @pytest.mark.asyncio
+    async def test_get_unpublished_jobs_excludes_future_retry_jobs(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+            next_retry_at=datetime.now(UTC) + timedelta(seconds=10),
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            unpublished_jobs = await self.repository.get_unpublished_jobs(
+                session
+            )
+
+        assert all(
+            unpublished_job.id != job.id
+            for unpublished_job in unpublished_jobs
+        )
+
+    @pytest.mark.asyncio
+    async def test_get_unpublished_jobs_excludes_queued_jobs_without_retry_timestamp(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.QUEUED,
+            priority=JobPriority.LOW,
+            next_retry_at=None,
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        async with db() as session:
+            unpublished_jobs = await self.repository.get_unpublished_jobs(
+                session
+            )
+
+        assert all(
+            unpublished_job.id != job.id
+            for unpublished_job in unpublished_jobs
+        )
