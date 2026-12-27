@@ -85,6 +85,18 @@ class Job(Base):
         default=None,
     )
 
+    publishing_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+    )
+
+    publishing_token: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        default=None,
+    )
+    
     executions: Mapped[list["JobExecution"]] = relationship(
         back_populates="job"
     )

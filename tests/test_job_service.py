@@ -6,6 +6,7 @@ from job_distribution.database.session import db
 from job_distribution.models.enums import JobPriority, JobStatus
 from job_distribution.models.job import Job
 from job_distribution.services.job_service import (
+    claim_unpublished_jobs,
     create_job,
     delete_job,
     get_job,
@@ -182,3 +183,73 @@ class TestJobService:
         assert result is not None 
         assert result.id == job.id 
         assert result.published_at is not None
+
+    @pytest.mark.asyncio
+    async def test_claim_unpublished_jobs_service(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        publishing_token = uuid.uuid4()
+
+        async with db() as session:
+            result = await claim_unpublished_jobs(
+                session,
+                publishing_token,
+            )
+
+        assert len(result) == 1
+        assert result[0].id == job.id 
+        assert result[0].publishing_at is not None 
+        assert result[0].publishing_token == publishing_token
+        assert result[0].published_at is None 
+
+    @pytest.mark.asyncio
+    async def test_claim_unpublished_jobs_service_with_no_jobs(self):
+        publishing_token = uuid.uuid4()
+
+        async with db() as session:
+            result = await claim_unpublished_jobs(
+                session,
+                publishing_token,
+            )
+
+        assert result == []
+
+    @pytest.mark.asyncio
+    async def test_claim_unpublished_jobs_service_persists_claim(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        publishing_token = uuid.uuid4()
+
+        async with db() as session:
+            await claim_unpublished_jobs(
+                session,
+                publishing_token,
+            )
+
+        async with db() as session:
+            result = await get_job(session, job.id)
+
+        assert result is not None 
+        assert result.publishing_at is not None 
+        assert result.publishing_token == publishing_token
+        assert result.published_at is None

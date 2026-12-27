@@ -72,3 +72,14 @@ async def clear_retry_schedule(
             job_id,
             expected_retry_at,
         )
+
+
+async def claim_unpublished_jobs(
+    session: AsyncSession,
+    publishing_token: UUID,
+) -> list[Job]:
+    async with session.begin():
+        return await repository.claim_unpublished_jobs(
+            session,
+            publishing_token,
+        )
