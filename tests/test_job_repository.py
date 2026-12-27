@@ -292,3 +292,75 @@ class TestJobRepository:
             unpublished_job.id != job.id
             for unpublished_job in unpublished_jobs
         )
+
+    @pytest.mark.asyncio
+    async def test_claim_unpublished_jobs(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        publishing_token = uuid.uuid4()
+
+        async with db() as session, session.begin():
+            claimed_jobs = await self.repository.claim_unpublished_jobs(
+                session, 
+                publishing_token
+            )
+
+            assert len(claimed_jobs) == 1
+            claimed_job = claimed_jobs[0]
+
+            assert claimed_job.id == job.id 
+            assert claimed_job.publishing_at is not None 
+            assert claimed_job.publishing_token == publishing_token
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id)
+
+        assert result is not None 
+        assert result.publishing_at is not None 
+        assert result.published_at is None 
+        assert result.publishing_token == publishing_token
+
+    @pytest.mark.asyncio
+    async def test_claim_unpublished_jobs_excludes_active_claims(self):
+        existing_token = uuid.uuid4()
+
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+            publishing_at=datetime.now(UTC),
+            publishing_token=existing_token,
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        new_token = uuid.uuid4()
+
+        async with db() as session, session.begin():
+            claimed_jobs = await self.repository.claim_unpublished_jobs(
+                session,
+                new_token,
+            )
+
+        assert all(claimed_job.id != job.id for claimed_job in claimed_jobs)
+
+        async with db() as session:
+            result = await self.repository.get_by_id(session, job.id)
+
+        assert result is not None 
+        assert result.publishing_token == existing_token
+                   

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select, update
@@ -170,3 +170,47 @@ class JobRepository:
         )
 
         await session.execute(query)
+
+    async def claim_unpublished_jobs(
+        self,
+        session: AsyncSession,
+        publishing_token: UUID,
+        limit: int = 100,
+        claim_timeout: timedelta = timedelta(minutes=5),
+    ) -> list[Job]:
+        expired_claim_time = datetime.now(UTC) - claim_timeout
+
+        query = (
+            select(Job)
+            .where(
+                or_(
+                    and_(
+                        Job.status == JobStatus.PENDING,
+                        Job.published_at.is_(None),
+                    ),
+                    and_(
+                        Job.status == JobStatus.QUEUED,
+                        Job.next_retry_at.is_not(None),
+                        Job.next_retry_at <= func.now(),
+                    ),
+                ),
+                or_(
+                    Job.publishing_at.is_(None),
+                    Job.publishing_at <= expired_claim_time,
+                ),
+            )
+            .order_by(Job.created_at.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+
+        result = await session.execute(query)
+        jobs = list(result.scalars().all())
+
+        for job in jobs:
+            job.publishing_at = datetime.now(UTC)
+            job.publishing_token = publishing_token
+
+        await session.flush()
+
+        return jobs
