@@ -12,6 +12,7 @@ from job_distribution.services.job_service import (
     get_job,
     get_pending_jobs,
     mark_as_published,
+    release_publication_claim,
     update_job_status,
 )
 
@@ -167,22 +168,36 @@ class TestJobService:
         async with db() as session:
             await create_job(session, job)
 
-        async with db() as session:
-            result = await get_job(session, job.id)
-
-        assert result is not None
-        assert result.id == job.id
-        assert result.published_at is None
+        publishing_token = uuid.uuid4()
 
         async with db() as session:
-            await mark_as_published(session, job.id)
+            claimed_jobs = await claim_unpublished_jobs(
+                session,
+                publishing_token,
+            )
+
+            assert any(
+                claimed_job.id == job.id 
+                for claimed_job in claimed_jobs
+            )
 
         async with db() as session:
-            result = await get_job(session, job.id)
+            result = await mark_as_published(
+                session,
+                job.id,
+                publishing_token,
+            )
 
-        assert result is not None 
-        assert result.id == job.id 
-        assert result.published_at is not None
+            assert result is True
+
+        async with db() as session:
+            result_job = await get_job(session, job.id)
+
+        assert result_job is not None
+        assert result_job.id == job.id
+        assert result_job.published_at is not None 
+        assert result_job.publishing_at is None
+        assert result_job.publishing_token is None 
 
     @pytest.mark.asyncio
     async def test_claim_unpublished_jobs_service(self):
@@ -253,3 +268,74 @@ class TestJobService:
         assert result.publishing_at is not None 
         assert result.publishing_token == publishing_token
         assert result.published_at is None
+
+    @pytest.mark.asyncio
+    async def test_mark_job_as_published_service_with_wrong_token(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        correct_token = uuid.uuid4()
+        wrong_token = uuid.uuid4()
+
+        async with db() as session:
+            await claim_unpublished_jobs(session, correct_token)
+
+        async with db() as session:
+            result = await mark_as_published(
+                session,
+                job.id,
+                wrong_token,
+            )
+
+        async with db() as session:
+            result_job = await get_job(session, job.id)
+
+        assert result is False
+        assert result_job is not None
+        assert result_job.published_at is None
+        assert result_job.publishing_token == correct_token
+
+    @pytest.mark.asyncio
+    async def test_release_publication_claim_service(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        publishing_token = uuid.uuid4()
+
+        async with db() as session:
+            await claim_unpublished_jobs(session, publishing_token)
+
+        async with db() as session:
+            result = await release_publication_claim(
+                session,
+                job.id,
+                publishing_token,
+            )
+
+            assert result is True
+
+        async with db() as session:
+            result_job = await get_job(session, job.id)
+
+        assert result_job is not None
+        assert result_job.publishing_at is None
+        assert result_job.publishing_token is None
+        assert result_job.published_at is None
