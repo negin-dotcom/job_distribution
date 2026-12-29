@@ -49,23 +49,3 @@ async def publish_unpublished_jobs(
             raise RuntimeError(
                 f"Could nt finalized publication for job {job_id}"
             )
-    
-    # unpublished_jobs = await get_unpublished_jobs(session)
-    # jobs_to_publish = [
-    #     (job.id, job.status, job.next_retry_at)
-    #     for job in unpublished_jobs
-    # ]
-    # await session.rollback()   # To end the transaction.
-
-    # for job_id, job_status, retry_at in jobs_to_publish:
-    #     await publisher.publish(str(job_id))
-
-    #     if job_status == JobStatus.PENDING:
-    #         await mark_as_published(session, job_id)
-
-    #     elif job_status == JobStatus.QUEUED and retry_at is not None:
-    #         await clear_retry_schedule(
-    #             session,
-    #             job_id,
-    #             retry_at,
-    #         )

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -206,3 +207,41 @@ class TestJobPublishingService:
 
         assert result is not None 
         assert result.next_retry_at == new_retry_at
+
+    @pytest.mark.asyncio
+    async def test_publish_failure_releases_claim(
+        self,
+        redis_publisher,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test publication failure",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        monkeypatch.setattr(
+            redis_publisher,
+            "publish",
+            AsyncMock(side_effect=RuntimeError("Redis unavailable"))
+        )
+
+        async with db() as session:
+            with pytest.raises(
+                RuntimeError, match="Redis unavailable"
+            ):
+                await publish_unpublished_jobs(session, redis_publisher)
+
+        async with db() as session:
+            result = await get_job(session, job.id)
+
+        assert result is not None
+        assert result.published_at is None
+        assert result.publishing_at is None
+        assert result.publishing_token is None
