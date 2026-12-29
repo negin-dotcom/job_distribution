@@ -47,5 +47,5 @@ async def publish_unpublished_jobs(
 
         if not finalized:
             raise RuntimeError(
-                f"Could nt finalized publication for job {job_id}"
+                f"Could not finalize publication for job {job_id}"
             )
