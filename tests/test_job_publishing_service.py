@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+import job_distribution.services.job_publishing_service as publishing_service
 from job_distribution.database.session import db
 from job_distribution.models.enums import JobPriority, JobStatus
 from job_distribution.models.job import Job
@@ -245,3 +246,40 @@ class TestJobPublishingService:
         assert result.published_at is None
         assert result.publishing_at is None
         assert result.publishing_token is None
+
+    @pytest.mark.asyncio
+    async def test_publish_finalization_failure(
+        self,
+        redis_publisher,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        job = Job(
+            name="Test finalization failure",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session:
+            await create_job(session, job)
+
+        publish_mock = AsyncMock()
+        monkeypatch.setattr(
+            redis_publisher,
+            "publish",
+            publish_mock,
+        )
+
+        monkeypatch.setattr(
+            publishing_service,
+            "mark_as_published",
+            AsyncMock(return_value=False),
+        )
+
+        async with db() as session:
+            with pytest.raises(RuntimeError, match="Could not finalize"):
+                await publish_unpublished_jobs(session, redis_publisher)
+
+        publish_mock.assert_awaited_once_with(str(job.id))
