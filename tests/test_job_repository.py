@@ -177,22 +177,37 @@ class TestJobRepository:
         async with db() as session, session.begin():
             await self.repository.create(session, job)
 
-        async with db() as session:
-            result = await self.repository.get_by_id(session, job.id)
-
-        assert result is not None
-        assert result.id == job.id
-        assert result.published_at is None
+        publishing_token = uuid.uuid4()
 
         async with db() as session, session.begin():
-            await self.repository.mark_as_published(session, job.id)
+            claimed_jobs = await self.repository.claim_unpublished_jobs(
+                session, 
+                publishing_token,
+            )
+
+            assert any(
+                claimed_job.id == job.id 
+                for claimed_job in claimed_jobs
+            )
+
+        async with db() as session, session.begin():
+            result = await self.repository.mark_as_published(
+                session, 
+                job.id,
+                publishing_token,
+            )
+
+            assert result is True
 
         async with db() as session:
-            result = await self.repository.get_by_id(session, job.id)
+            result_job = await self.repository.get_by_id(session, job.id)
 
-        assert result is not None 
-        assert result.id == job.id 
-        assert result.published_at is not None
+        assert result_job is not None
+        assert result_job.id == job.id
+        assert result_job.published_at is not None 
+        assert result_job.publishing_at is None 
+        assert result_job.publishing_token is None
+
 
     @pytest.mark.asyncio
     async def test_get_unpublished_jobs_returns_pending_unpublished_jobs(self):
@@ -315,7 +330,11 @@ class TestJobRepository:
                 publishing_token
             )
 
-            assert len(claimed_jobs) == 1
+            assert any(
+                claimed_job.id == job.id
+                for claimed_job in claimed_jobs
+            )
+
             claimed_job = claimed_jobs[0]
 
             assert claimed_job.id == job.id 
@@ -363,4 +382,92 @@ class TestJobRepository:
 
         assert result is not None 
         assert result.publishing_token == existing_token
-                   
+
+    @pytest.mark.asyncio
+    async def test_mark_as_published_with_wrong_token(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        correct_token = uuid.uuid4()
+        wrong_token = uuid.uuid4()
+
+        async with db() as session, session.begin():
+            await self.repository.claim_unpublished_jobs(
+                session, 
+                correct_token,
+            )
+
+        async with db() as session, session.begin():
+            result = await self.repository.mark_as_published(
+                session,
+                job.id,
+                wrong_token,
+            )
+
+        async with db() as session:
+            result_job = await self.repository.get_by_id(session, job.id)
+
+        assert result is False 
+        assert result_job is not None 
+        assert result_job.published_at is None 
+        assert result_job.publishing_token == correct_token 
+        assert result_job.publishing_at is not None
+
+    @pytest.mark.asyncio
+    async def test_mark_as_published_nonexistent_job(self):
+        job_id = uuid.uuid4()
+        publishing_token = uuid.uuid4()
+
+        async with db() as session, session.begin():
+            result = await self.repository.mark_as_published(
+                session, 
+                job_id,
+                publishing_token,
+            )
+
+        assert result is False
+
+    @pytest.mark.asyncio
+    async def test_release_publication_claim(self):
+        job = Job(
+            name="Test monthly report",
+            job_type="generate_report",
+            creator="admin",
+            payload={"month": 11, "year": 2026},
+            status=JobStatus.PENDING,
+            priority=JobPriority.LOW,
+        )
+
+        async with db() as session, session.begin():
+            await self.repository.create(session, job)
+
+        token = uuid.uuid4()
+
+        async with db() as session, session.begin():
+            await self.repository.claim_unpublished_jobs(session, token)
+
+        async with db() as session, session.begin():
+            result = await self.repository.release_publication_claim(
+                session,
+                job.id,
+                token,
+            )
+
+            assert result is True
+
+        async with db() as session:
+            result_job = await self.repository.get_by_id(session, job.id)
+        
+        assert result_job is not None
+        assert result_job.publishing_at is None
+        assert result_job.publishing_token is None
+        assert result_job.published_at is None

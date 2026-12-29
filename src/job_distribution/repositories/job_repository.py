@@ -124,15 +124,57 @@ class JobRepository:
         self,
         session: AsyncSession,
         job_id: UUID,
-    ) -> None:
+        publishing_token: UUID,
+        expected_retry_at: datetime | None = None,
+    ) -> bool:
+        values = {
+            "published_at": func.now(),
+            "publishing_at": None,
+            "publishing_token": None
+        }
+
+        conditions = [
+            Job.id == job_id,
+            Job.publishing_token == publishing_token,
+        ]
+
+        if expected_retry_at is not None:
+            conditions.append(Job.next_retry_at == expected_retry_at)
+            values["next_retry_at"] = None 
+
         query = (
             update(Job)
-            .where(Job.id == job_id)
-            .values(published_at=func.now())
+            .where(*conditions)
+            .values(**values)
+            .returning(Job.id)
         )
 
-        await session.execute(query)
+        result = await session.execute(query)
 
+        return result.scalar_one_or_none() is not None
+
+    async def release_publication_claim(
+        self,
+        session: AsyncSession,
+        job_id: UUID,
+        publishing_token: UUID,
+    ) -> bool:
+        query = (
+            update(Job)
+            .where(
+                Job.id == job_id,
+                Job.publishing_token == publishing_token,
+            )
+            .values(
+                publishing_at=None,
+                publishing_token=None
+            )
+            .returning(Job.id)
+        )
+
+        result = await session.execute(query)
+
+        return result.scalar_one_or_none() is not None
 
     async def claim_for_execution(
         self,

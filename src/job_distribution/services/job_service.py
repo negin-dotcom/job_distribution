@@ -56,9 +56,29 @@ async def delete_job(
 async def mark_as_published(
     session: AsyncSession,
     job_id: UUID,
-) -> None:
+    publishing_token: UUID,
+    expected_retry_at: datetime | None = None,
+) -> bool:
     async with session.begin():
-        await repository.mark_as_published(session, job_id)
+        return await repository.mark_as_published(
+            session, 
+            job_id,
+            publishing_token,
+            expected_retry_at,
+        )
+
+
+async def release_publication_claim(
+    session: AsyncSession,
+    job_id: UUID,
+    publishing_token: UUID,
+) -> bool:
+    async with session.begin():
+        return await repository.release_publication_claim(
+            session,
+            job_id,
+            publishing_token,
+        )
 
 
 async def clear_retry_schedule(
